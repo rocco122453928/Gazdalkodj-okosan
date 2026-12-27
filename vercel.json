@@ -1,0 +1,1 @@
+{"version":2,"builds":[{"src":"game.js","use":"@vercel/node"},{"src":"index.html","use":"@vercel/static"}]}
