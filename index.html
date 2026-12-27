@@ -1,0 +1,77 @@
+<!doctype html><html lang="hu"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Forintos Otthon</title>
+<link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@500;800&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#14505c;--card:#fff;--ink:#163238;--sun:#ffc93c;--red:#e4572e;--mint:#bfe8d4}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:500 15px 'Baloo 2',system-ui,sans-serif;padding:10px}
+main{max-width:1000px;margin:auto;display:grid;gap:10px}@media(min-width:800px){main.game{grid-template-columns:3fr 2fr}}
+h1{color:var(--sun);margin:0 0 6px}.card{background:var(--card);border-radius:14px;padding:12px}
+input,select,button{font:inherit;padding:8px 12px;border-radius:10px;border:2px solid var(--ink);margin:3px}
+button{background:var(--sun);font-weight:800;cursor:pointer;box-shadow:0 3px 0 var(--ink)}button:active{transform:translateY(3px);box-shadow:none}
+#board{display:grid;grid-template-columns:repeat(7,1fr);grid-template-rows:repeat(7,minmax(46px,11vw));max-height:80vh;gap:3px}
+@media(min-width:800px){#board{grid-template-rows:repeat(7,78px)}}
+.c{background:#fff;border-radius:6px;font-size:clamp(8px,1.4vw,12px);text-align:center;overflow:hidden;line-height:1.1}.shop{background:var(--sun)}.luck{background:#e5d4ff}.money{background:var(--mint)}
+.t{display:inline-block;font-size:clamp(14px,2.6vw,24px);animation:hop .3s}
+#mid{grid-area:2/2/7/7;color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center}
+#die{font-size:80px;line-height:1}.spin{animation:spin .6s}
+#pop{position:fixed;inset:30% 0 auto;margin:auto;width:min(320px,90%);text-align:center;font-size:22px;border:4px solid var(--sun);animation:pop .4s;pointer-events:none}
+.coin{position:fixed;top:-40px;font-size:30px;animation:fall 2.5s ease-in forwards;pointer-events:none}
+.scroll{max-height:130px;overflow:auto;overflow-wrap:anywhere}.on{outline:3px solid var(--red);border-radius:8px}
+@keyframes hop{50%{transform:translateY(-12px)}}@keyframes spin{to{transform:rotate(720deg)}}@keyframes pop{from{transform:scale(.2)}}@keyframes fall{to{transform:translateY(110vh) rotate(500deg)}}
+@media(prefers-reduced-motion){*{animation:none!important}}
+</style><body>
+<h1>Forintos Otthon</h1>
+<div id="login" class="card">
+<input id="name" placeholder="Neved" maxlength="16"><select id="avatar" aria-label="Bábu"><option>🦊<option>🐼<option>🐸<option>🦁<option>🐙<option>🦉</select>
+<button onclick="go('create')">Új szoba</button><br><input id="code" placeholder="Szobakód" maxlength="6"><button onclick="go('join')">Csatlakozás</button>
+<p>Cél: elsőként legyen lakásod, konyhád, bútorod és mosógéped. Előbb lakást kell venned.</p></div>
+<main id="game" class="game" hidden>
+<div id="board"><div id="mid"><div id="die">🎲</div><div id="turn"></div><div id="act"></div></div></div>
+<div><div class="card"><b id="room"></b> <button onclick="invite()">Meghívó másolása</button><button id="snd" onclick="mute=!mute;this.textContent=mute?'🔇':'🔊'">🔊</button><button onclick="leave()">Kilépés</button><div id="players"></div></div>
+<div class="card scroll" id="log"></div>
+<div class="card"><div class="scroll" id="chat"></div><form onsubmit="say(event)"><input id="msg" placeholder="Üzenet" maxlength="200"><button>Küldés</button></form></div></div></main>
+<script src="/socket.io/socket.io.js"></script><script>
+const $=id=>document.getElementById(id),io_=io(),KEY='forintos';
+let my,S,mute=false,shown={},lastFx=null,lastDice='',ac,won=false;
+const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const ft=n=>n.toLocaleString('hu-HU')+' Ft';
+const emit=(e,d,f)=>io_.emit(e,d||{},r=>{if(r.error)alert(r.error);else f&&f(r)});
+const enter=r=>{my=r;localStorage.setItem(KEY,JSON.stringify(r))};
+function go(e){ac=ac||new AudioContext();emit(e,{name:$('name').value,avatar:$('avatar').value,code:$('code').value},enter)}
+$('code').value=new URLSearchParams(location.search).get('szoba')||'';
+io_.on('connect',()=>{const s=JSON.parse(localStorage.getItem(KEY)||'null');if(s)io_.emit('resume',s,r=>{if(r.error)reset();else my=r})});
+function reset(){localStorage.removeItem(KEY);location.href=location.pathname}
+function leave(){if(confirm('Biztosan kilépsz?'))emit('leave',{},reset)}
+function invite(){const u=location.origin+'/?szoba='+S.code;navigator.clipboard?navigator.clipboard.writeText(u):prompt('Link',u)}
+function say(e){e.preventDefault();emit('chat',{text:$('msg').value});$('msg').value=''}
+function beep(f){if(mute||!ac)return;const o=ac.createOscillator(),g=ac.createGain();o.frequency.value=f;g.gain.value=.07;o.connect(g).connect(ac.destination);o.start();o.stop(ac.currentTime+.15)}
+function rain(x){for(let i=0;i<20;i++){const d=document.createElement('div');d.className='coin';d.textContent=x;d.style.left=Math.random()*95+'vw';d.style.animationDelay=Math.random()+'s';document.body.append(d);setTimeout(()=>d.remove(),3600)}}
+function cell(i){return i<7?[1,i+1]:i<13?[i-5,7]:i<19?[7,19-i]:[25-i,1]}
+function tokens(){
+  document.querySelectorAll('.t').forEach(t=>{if(!S.players.some(p=>p.id===t.id))t.remove()});
+  S.players.forEach(p=>{let t=$(p.id);if(!t){t=document.createElement('span');t.id=p.id;t.className='t';shown[p.id]=p.pos;$('c'+p.pos).append(t)}t.textContent=p.avatar});
+}
+setInterval(()=>S&&S.players.forEach(p=>{const t=$(p.id);if(t&&shown[p.id]!==p.pos){shown[p.id]=S.phase==='lobby'?p.pos:(shown[p.id]+1)%24;$('c'+shown[p.id]).append(t);beep(400)}}),220);
+io_.on('state',s=>{
+  S=s;$('login').hidden=true;$('game').hidden=false;
+  if(!$('c0'))s.board.forEach(([type,title,v],i)=>{const d=document.createElement('div'),[r,c]=cell(i);d.id='c'+i;d.className='c '+type;d.style.gridArea=r+'/'+c;d.innerHTML=esc(title)+(type==='shop'?'<br>'+s.items[v][1]/1000+' e':type==='money'?'<br>'+v/1000+' e':'')+'<br>';$('board').append(d)});
+  tokens();
+  const cur=s.players[s.turn],mine=cur?.id===my?.id,host=s.host===my?.id,b=(l,c)=>`<button onclick="${c}">${l}</button>`;
+  const key=s.dice+':'+s.log.length;
+  if(s.dice&&key!==lastDice){lastDice=key;$('die').textContent='⚀⚁⚂⚃⚄⚅'[s.dice-1];$('die').classList.remove('spin');void $('die').offsetWidth;$('die').classList.add('spin')}
+  let text='',act='';
+  if(s.phase==='lobby'){text='Váróterem: '+s.players.length+'/6';act=host?b('Játék indítása',"emit('start')"):'Várunk a házigazdára…'}
+  else if(s.phase==='play'){
+    text=mine?'Te jössz!':esc(cur.name)+' következik';
+    if(mine)act=s.pending?`${s.items[s.pending][0]}: ${ft(s.items[s.pending][1])}<br>`+b('Megveszem',"emit('buy',{yes:true})")+b('Kihagyom',"emit('buy',{yes:false})"):b('Dobok',"emit('roll')");
+    else if(!cur.online)act=b('Lépjen tovább a kör',"emit('skipOffline')");
+  }else{text='🏆 '+esc(s.players.find(p=>p.id===s.winner)?.name||'')+' nyert!';if(host)act=b('Új játék',"emit('again')");if(!won){rain('🎉');beep(900)}}
+  won=s.phase==='end';$('turn').innerHTML=text;$('act').innerHTML=act;
+  $('room').textContent='Szoba: '+s.code;
+  $('players').innerHTML=s.players.map(p=>`<div class="${p===cur&&s.phase==='play'?'on':''}">${p.avatar} ${esc(p.name)} ${p.online?'':'(nincs itt)'}: <b>${ft(p.money)}</b><br><small>${p.own.map(i=>s.items[i][0]).join(', ')||'még semmije'}</small></div>`).join('');
+  $('log').innerHTML=[...s.log].reverse().map(esc).join('<br>');
+  $('chat').innerHTML=s.chat.map(m=>`<b>${esc(m.name)}:</b> ${esc(m.text)}`).join('<br>');$('chat').scrollTop=1e6;
+  const id=s.fx?.id||0;
+  if(lastFx!==null&&id>lastFx){const d=document.createElement('div');d.id='pop';d.className='card';d.textContent=s.fx.text+(s.fx.amt?' '+ft(s.fx.amt):'');document.body.append(d);setTimeout(()=>d.remove(),2000);if(s.fx.amt){rain(s.fx.amt>0?'💰':'💸');beep(s.fx.amt>0?700:200)}}
+  lastFx=id;
+});
+</script></body></html>
